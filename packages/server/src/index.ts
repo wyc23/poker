@@ -56,8 +56,8 @@ lanDiscovery.startBroadcasting();
 
 // Start server
 const port = process.env.PORT ? parseInt(process.env.PORT) : SERVER_PORT;
-httpServer.listen(port, () => {
-  console.log(`🃏 Poker server running on port ${port}`);
+httpServer.listen(port, '0.0.0.0', () => {
+  console.log(`🃏 Poker server running on 0.0.0.0:${port}`);
 });
 
 // Graceful shutdown
