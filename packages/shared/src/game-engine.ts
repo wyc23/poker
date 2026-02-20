@@ -14,6 +14,8 @@ export interface GameResult {
 export class GameEngine {
   private state: GameState;
   private deck: Deck;
+  /** Tracks which players have acted in the current betting round */
+  private actedThisRound = new Set<string>();
 
   constructor(config: Partial<GameConfig> = {}) {
     this.deck = new Deck();
@@ -158,14 +160,17 @@ export class GameEngine {
     // Deal hole cards
     this.dealHoleCards();
 
+    // Reset action tracking — nobody has acted yet (blinds are forced, not voluntary)
+    this.actedThisRound.clear();
+
     // Set first player to act (after big blind)
     this.state.phase = 'betting';
-    const activePlayers = this.activePlayers();
-    if (activePlayers.length === 2) {
+    const dealerPlayerIdx = this.findPlayerIndexBySeat(this.state.dealerIndex);
+    if (this.getSeatedActivePlayers().length === 2) {
       // Heads-up: dealer (small blind) acts first preflop
-      this.state.currentPlayerIndex = this.state.dealerIndex;
+      this.state.currentPlayerIndex = dealerPlayerIdx;
     } else {
-      // Normal: player after big blind acts first
+      // Normal: player after big blind acts first (UTG)
       this.state.currentPlayerIndex = this.nextActivePlayerIndex(this.getBigBlindIndex());
     }
   }
@@ -229,6 +234,11 @@ export class GameEngine {
   private getBigBlindIndex(): number {
     const bb = this.state.players.find(p => p.isBigBlind);
     return bb ? this.state.players.indexOf(bb) : -1;
+  }
+
+  /** Convert a seat index to the corresponding player array index */
+  private findPlayerIndexBySeat(seatIndex: number): number {
+    return this.state.players.findIndex(p => p.seatIndex === seatIndex);
   }
 
   private dealHoleCards(): void {
@@ -295,6 +305,8 @@ export class GameEngine {
 
     player.lastAction = action.type;
     this.state.roundHistory.push(action);
+    // Mark this player as having acted
+    this.actedThisRound.add(player.id);
 
     switch (action.type) {
       case 'fold':
@@ -341,19 +353,27 @@ export class GameEngine {
         player.currentBet = totalBet;
         this.state.pots[0].amount += cost;
         if (player.chips === 0) player.status = 'all-in';
+
+        // Raise re-opens action: only raiser has acted
+        this.actedThisRound.clear();
+        this.actedThisRound.add(player.id);
         break;
       }
 
       case 'all-in': {
         const allInAmount = player.chips;
+        const prevBet = this.state.currentBet;
         player.currentBet += allInAmount;
         this.state.pots[0].amount += allInAmount;
         player.chips = 0;
         player.status = 'all-in';
 
-        if (player.currentBet > this.state.currentBet) {
-          this.state.minRaise = Math.max(this.state.minRaise, player.currentBet - this.state.currentBet);
+        if (player.currentBet > prevBet) {
+          // All-in is a raise — re-opens action
+          this.state.minRaise = Math.max(this.state.minRaise, player.currentBet - prevBet);
           this.state.currentBet = player.currentBet;
+          this.actedThisRound.clear();
+          this.actedThisRound.add(player.id);
         }
         break;
       }
@@ -382,8 +402,12 @@ export class GameEngine {
       p => p.status === 'active'
     );
 
-    // All active players must have matched the current bet or be all-in
-    return activePlayers.every(p => p.currentBet === this.state.currentBet) && activePlayers.length > 0;
+    if (activePlayers.length === 0) return true;
+
+    // Every active player must have acted AND matched the current bet
+    return activePlayers.every(
+      p => this.actedThisRound.has(p.id) && p.currentBet === this.state.currentBet
+    );
   }
 
   private advanceBettingRound(): GameResult | undefined {
@@ -394,6 +418,7 @@ export class GameEngine {
     }
     this.state.currentBet = 0;
     this.state.minRaise = this.state.config.bigBlind;
+    this.actedThisRound.clear();
 
     const activeNonFolded = this.state.players.filter(
       p => p.status === 'active' || p.status === 'all-in'
@@ -433,7 +458,7 @@ export class GameEngine {
     }
 
     // Set first player to act (left of dealer)
-    const dealerPlayerIdx = this.state.players.findIndex(p => p.seatIndex === this.state.dealerIndex);
+    const dealerPlayerIdx = this.findPlayerIndexBySeat(this.state.dealerIndex);
     this.state.currentPlayerIndex = this.nextActivePlayerIndex(dealerPlayerIdx);
 
     return undefined;
