@@ -110,7 +110,8 @@ export class GameEngine {
   // ============ Game Flow ============
 
   canStart(): boolean {
-    return this.state.phase === 'waiting' && this.activePlayers().length >= 2;
+    const seatedPlayers = this.state.players.filter(p => p.status !== 'disconnected');
+    return this.state.phase === 'waiting' && seatedPlayers.length >= 2;
   }
 
   startNewHand(): void {
@@ -119,7 +120,8 @@ export class GameEngine {
     // Remove players with 0 chips
     this.state.players = this.state.players.filter(p => p.chips > 0 || p.status === 'disconnected');
 
-    if (this.activePlayers().length < 2) return;
+    const seatedPlayers = this.state.players.filter(p => p.status !== 'disconnected');
+    if (seatedPlayers.length < 2) return;
 
     // Reset deck
     this.deck.reset();
