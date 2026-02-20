@@ -1,0 +1,19 @@
+{
+  "name": "poker",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "dev:server": "pnpm --filter @poker/server dev",
+    "dev:client": "pnpm --filter @poker/client dev",
+    "build:shared": "pnpm --filter @poker/shared build",
+    "build:server": "pnpm --filter @poker/server build",
+    "build:client": "pnpm --filter @poker/client build"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
