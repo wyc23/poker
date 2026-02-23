@@ -156,6 +156,8 @@ export interface ClientGameState {
   config: GameConfig;
   availableActions: PlayerAction[];
   roundHistory: GameAction[];
+  /** Unix timestamp (ms) when the current player's turn expires */
+  turnDeadline: number | null;
 }
 
 // ============ Room Types ============
@@ -193,6 +195,7 @@ export interface ClientToServerEvents {
   'room:leave': () => void;
   'game:start': () => void;
   'game:action': (action: Omit<GameAction, 'playerId'>) => void;
+  'game:rebuy': (amount: number) => void;
   'chat:send': (content: string) => void;
   'lan:discover': () => void;
 }

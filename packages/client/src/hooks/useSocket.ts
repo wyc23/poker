@@ -73,6 +73,10 @@ export function useSocket({ serverUrl, onGameState, onRoomState, onChatMessage, 
     socketRef.current?.emit('chat:send', content);
   }, []);
 
+  const sendRebuy = useCallback((amount: number) => {
+    socketRef.current?.emit('game:rebuy', amount);
+  }, []);
+
   return {
     connected,
     createRoom,
@@ -81,5 +85,6 @@ export function useSocket({ serverUrl, onGameState, onRoomState, onChatMessage, 
     startGame,
     sendAction,
     sendChat,
+    sendRebuy,
   };
 }

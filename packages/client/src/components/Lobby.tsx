@@ -22,6 +22,7 @@ export function Lobby({ onJoinRoom }: LobbyProps) {
   const [isLan, setIsLan] = useState(true);
   const [lanRooms, setLanRooms] = useState<LanRoom[]>([]);
   const [error, setError] = useState('');
+  const [initialChips, setInitialChips] = useState(1000);
 
   // Auto-detect LAN rooms via UDP listener (simplified: using HTTP polling)
   useEffect(() => {
@@ -54,6 +55,7 @@ export function Lobby({ onJoinRoom }: LobbyProps) {
       serverUrl: getServerUrl(),
       roomId: '__CREATE__',
       nickname: nickname.trim(),
+      initialChips,
     });
   };
 
@@ -152,6 +154,31 @@ export function Lobby({ onJoinRoom }: LobbyProps) {
             </div>
           </div>
         )}
+
+        {/* Initial Chips */}
+        <div className="mb-4">
+          <label className="block text-gray-300 text-sm mb-1">初始筹码</label>
+          <div className="flex gap-2">
+            {[500, 1000, 2000, 5000].map(v => (
+              <button
+                key={v}
+                onClick={() => setInitialChips(v)}
+                className={`flex-1 py-1.5 rounded-lg text-sm font-medium transition ${
+                  initialChips === v ? 'bg-yellow-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                }`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <input
+            type="number"
+            value={initialChips}
+            onChange={e => setInitialChips(Math.max(1, Number(e.target.value)))}
+            className="w-full mt-2 bg-gray-700 text-white px-4 py-2 rounded-lg focus:ring-2 focus:ring-yellow-500 outline-none text-center font-mono"
+            min={1}
+          />
+        </div>
 
         {/* Actions */}
         <div className="space-y-3">

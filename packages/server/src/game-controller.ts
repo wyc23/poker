@@ -182,6 +182,20 @@ export class GameController {
     this.io?.to(this.roomId).emit('chat:message', msg);
   }
 
+  // ============ Rebuy ============
+
+  rebuy(socketId: string, amount: number): { success: boolean; error?: string } {
+    const playerId = this.socketToPlayer.get(socketId);
+    if (!playerId) return { success: false, error: '玩家不存在' };
+
+    const result = this.engine.rebuy(playerId, amount);
+    if (result.success) {
+      this.broadcastState();
+      this.broadcastRoomInfo();
+    }
+    return result;
+  }
+
   // ============ Internal ============
 
   private startTurnTimer(): void {
@@ -192,7 +206,12 @@ export class GameController {
     const currentPlayer = state.players[state.currentPlayerIndex];
     if (!currentPlayer) return;
 
+    const deadline = Date.now() + this.config.turnTimeout * 1000;
+    this.engine.setTurnDeadline(deadline);
+    this.broadcastState();
+
     this.turnTimer = setTimeout(() => {
+      this.engine.setTurnDeadline(null);
       const result = this.engine.autoFold(currentPlayer.id);
       this.io?.to(this.roomId).emit('game:turnTimeout', currentPlayer.id);
       this.broadcastState();

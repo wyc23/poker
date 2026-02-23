@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { ConnectionInfo } from '../App';
 import { useSocket } from '../hooks/useSocket';
 import { useGame } from '../hooks/useGame';
@@ -34,7 +34,7 @@ export function Table({ connectionInfo, onLeave }: TableProps) {
 
   const { store, onGameState, onRoomState, onChatMessage, onGameStarted, onGameEnded, onError } = useGame();
 
-  const { connected, createRoom, joinRoom, leaveRoom, startGame, sendAction, sendChat } = useSocket({
+  const { connected, createRoom, joinRoom, leaveRoom, startGame, sendAction, sendChat, sendRebuy } = useSocket({
     serverUrl: connectionInfo.serverUrl,
     onGameState,
     onRoomState,
@@ -50,7 +50,9 @@ export function Table({ connectionInfo, onLeave }: TableProps) {
 
     const init = async () => {
       if (connectionInfo.roomId === '__CREATE__') {
-        const newRoomId = await createRoom(connectionInfo.nickname);
+        const newRoomId = await createRoom(connectionInfo.nickname, {
+          initialChips: connectionInfo.initialChips,
+        });
         if (newRoomId) {
           setRoomId(newRoomId);
           setJoined(true);
@@ -74,6 +76,43 @@ export function Table({ connectionInfo, onLeave }: TableProps) {
 
   const gs = store.gameState;
 
+  // ============ Countdown Timer ============
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (countdownRef.current) clearInterval(countdownRef.current);
+
+    if (gs?.turnDeadline && gs.phase === 'betting') {
+      const update = () => {
+        const remaining = Math.max(0, Math.ceil((gs.turnDeadline! - Date.now()) / 1000));
+        setCountdown(remaining);
+        if (remaining <= 0 && countdownRef.current) {
+          clearInterval(countdownRef.current);
+        }
+      };
+      update();
+      countdownRef.current = setInterval(update, 200);
+    } else {
+      setCountdown(null);
+    }
+
+    return () => {
+      if (countdownRef.current) clearInterval(countdownRef.current);
+    };
+  }, [gs?.turnDeadline, gs?.currentPlayerIndex]);
+
+  // ============ Rebuy ============
+  const [showRebuy, setShowRebuy] = useState(false);
+  const [rebuyAmount, setRebuyAmount] = useState(gs?.config.initialChips ?? 1000);
+
+  const handleRebuy = () => {
+    if (rebuyAmount > 0) {
+      sendRebuy(rebuyAmount);
+      setShowRebuy(false);
+    }
+  };
+
   const isMyTurn = gs
     ? gs.players[gs.currentPlayerIndex]?.id === gs.myPlayerId
     : false;
@@ -82,6 +121,7 @@ export function Table({ connectionInfo, onLeave }: TableProps) {
   const isHost = store.roomInfo?.hostNickname === connectionInfo.nickname;
   const canStart = isHost && gs?.phase === 'waiting' && (gs?.players.length ?? 0) >= 2;
   const isFinished = gs?.phase === 'finished' || gs?.phase === 'showdown';
+  const canRebuy = myPlayer && (myPlayer.chips === 0 || gs?.phase === 'waiting' || gs?.phase === 'finished');
 
   return (
     <div className="min-h-screen bg-gray-900 flex">
@@ -129,6 +169,7 @@ export function Table({ connectionInfo, onLeave }: TableProps) {
                 isCurrentTurn={gs.players[gs.currentPlayerIndex]?.id === player.id}
                 myCards={player.id === gs.myPlayerId ? gs.myCards : []}
                 position={SEAT_POSITIONS[player.seatIndex] || SEAT_POSITIONS[0]}
+                countdown={gs.players[gs.currentPlayerIndex]?.id === player.id ? countdown : null}
               />
             ))}
 
@@ -148,6 +189,14 @@ export function Table({ connectionInfo, onLeave }: TableProps) {
                     </button>
                   ) : (
                     <p className="text-gray-500 text-sm">等待房主开始游戏...</p>
+                  )}
+                  {canRebuy && (
+                    <button
+                      onClick={() => setShowRebuy(true)}
+                      className="mt-3 bg-yellow-600 hover:bg-yellow-700 text-white px-6 py-2 rounded-lg text-sm font-medium transition"
+                    >
+                      💰 补充筹码
+                    </button>
                   )}
                 </div>
               </div>
@@ -187,6 +236,50 @@ export function Table({ connectionInfo, onLeave }: TableProps) {
               minRaise={gs.minRaise}
               onAction={sendAction}
             />
+          </div>
+        )}
+
+        {/* Rebuy Modal */}
+        {showRebuy && (
+          <div className="absolute inset-0 flex items-center justify-center z-40 bg-black/50">
+            <div className="bg-gray-800 rounded-xl p-6 w-80 shadow-2xl">
+              <h3 className="text-white text-lg font-bold mb-1">💰 补充筹码</h3>
+              <p className="text-gray-400 text-sm mb-4">当前筹码: ${myPlayer?.chips ?? 0}</p>
+              <div className="flex gap-2 mb-3">
+                {[500, 1000, 2000].map(v => (
+                  <button
+                    key={v}
+                    onClick={() => setRebuyAmount(v)}
+                    className={`flex-1 py-1.5 rounded-lg text-sm font-medium transition ${
+                      rebuyAmount === v ? 'bg-yellow-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    }`}
+                  >
+                    +{v}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                value={rebuyAmount}
+                onChange={e => setRebuyAmount(Math.max(1, Number(e.target.value)))}
+                className="w-full bg-gray-700 text-white px-4 py-2 rounded-lg text-center font-mono mb-4 outline-none focus:ring-2 focus:ring-yellow-500"
+                min={1}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowRebuy(false)}
+                  className="flex-1 bg-gray-600 hover:bg-gray-500 text-white py-2 rounded-lg text-sm transition"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={handleRebuy}
+                  className="flex-1 bg-yellow-600 hover:bg-yellow-700 text-white py-2 rounded-lg text-sm font-medium transition"
+                >
+                  确认补充
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

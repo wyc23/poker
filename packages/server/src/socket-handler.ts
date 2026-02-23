@@ -82,6 +82,17 @@ export function setupSocketHandlers(io: SocketServer, roomManager: RoomManager):
       room?.sendChat(socket.id, content);
     });
 
+    // Rebuy
+    socket.on('game:rebuy', (amount: number) => {
+      if (!currentRoomId) return;
+      const room = roomManager.getRoom(currentRoomId);
+      if (!room) return;
+      const result = room.rebuy(socket.id, amount);
+      if (!result.success) {
+        socket.emit('error', result.error ?? '补充筹码失败');
+      }
+    });
+
     // LAN Discovery
     socket.on('lan:discover', () => {
       const rooms = roomManager.getRoomList();

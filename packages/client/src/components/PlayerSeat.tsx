@@ -7,6 +7,7 @@ interface PlayerSeatProps {
   isCurrentTurn: boolean;
   myCards: Card[];
   position: { top: string; left: string };
+  countdown: number | null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -17,7 +18,7 @@ const STATUS_LABELS: Record<string, string> = {
   disconnected: '断线',
 };
 
-export function PlayerSeat({ player, isMe, isCurrentTurn, myCards, position }: PlayerSeatProps) {
+export function PlayerSeat({ player, isMe, isCurrentTurn, myCards, position, countdown }: PlayerSeatProps) {
   const isFolded = player.status === 'folded';
   const isAllIn = player.status === 'all-in';
 
@@ -63,6 +64,14 @@ export function PlayerSeat({ player, isMe, isCurrentTurn, myCards, position }: P
         {(isFolded || isAllIn || player.status === 'disconnected') && (
           <div className={`text-[10px] font-bold ${isAllIn ? 'text-red-400' : 'text-gray-500'}`}>
             {STATUS_LABELS[player.status]}
+          </div>
+        )}
+        {/* Countdown Timer */}
+        {isCurrentTurn && countdown !== null && countdown >= 0 && (
+          <div className={`text-[10px] font-bold font-mono mt-0.5 ${
+            countdown <= 5 ? 'text-red-400 animate-pulse' : countdown <= 10 ? 'text-yellow-400' : 'text-gray-400'
+          }`}>
+            ⏱ {countdown}s
           </div>
         )}
       </div>

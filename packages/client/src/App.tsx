@@ -8,6 +8,7 @@ export interface ConnectionInfo {
   serverUrl: string;
   roomId: string;
   nickname: string;
+  initialChips?: number;
 }
 
 export default function App() {

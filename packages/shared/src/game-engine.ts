@@ -16,6 +16,8 @@ export class GameEngine {
   private deck: Deck;
   /** Tracks which players have acted in the current betting round */
   private actedThisRound = new Set<string>();
+  /** Unix timestamp (ms) when the current turn expires */
+  private turnDeadline: number | null = null;
 
   constructor(config: Partial<GameConfig> = {}) {
     this.deck = new Deck();
@@ -55,7 +57,12 @@ export class GameEngine {
       config: this.state.config,
       availableActions: me ? this.getAvailableActions(me) : [],
       roundHistory: this.state.roundHistory,
+      turnDeadline: this.turnDeadline,
     };
+  }
+
+  setTurnDeadline(deadline: number | null): void {
+    this.turnDeadline = deadline;
   }
 
   private toPublicPlayer(player: Player): PublicPlayer {
@@ -635,5 +642,19 @@ export class GameEngine {
   autoFold(playerId: string): GameResult | undefined {
     const result = this.processAction({ type: 'fold', playerId });
     return result.result;
+  }
+
+  /** Rebuy: add chips to a player (only allowed when not in an active hand) */
+  rebuy(playerId: string, amount: number): { success: boolean; error?: string } {
+    const player = this.state.players.find(p => p.id === playerId);
+    if (!player) return { success: false, error: '玩家不存在' };
+    if (this.state.phase === 'betting' || this.state.phase === 'dealing') {
+      if (player.status !== 'folded' && player.status !== 'waiting') {
+        return { success: false, error: '游戏进行中无法补充筹码' };
+      }
+    }
+    if (amount <= 0) return { success: false, error: '金额无效' };
+    player.chips += amount;
+    return { success: true };
   }
 }
